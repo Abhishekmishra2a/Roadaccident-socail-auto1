@@ -47,7 +47,7 @@ GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
 TELEGRAM_BOT_TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
 TELEGRAM_CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]
 
-# True = LinkedIn har 30 min run par aayega
+# True = LinkedIn har run par aayega
 # False = LinkedIn sirf subah ~10 AM aur shaam ~6 PM IST (04:00 & 12:00 UTC) par aayega
 SEND_LINKEDIN_EVERY_RUN = True
 
@@ -81,7 +81,11 @@ def detect_source_handle(title, source_obj=None):
 
 def fetch_latest_news(history):
     seen_links = {item.get("link") for item in history if isinstance(item, dict)}
-    seen_titles = {item.get("title", "").lower().strip() for item in history if isinstance(item, dict)}
+    seen_titles = {
+        item.get("title", "").lower().strip()
+        for item in history
+        if isinstance(item, dict)
+    }
 
     for url in RSS_FEEDS:
         feed = feedparser.parse(url)
@@ -124,11 +128,9 @@ Return ONLY a valid JSON object (no markdown fences) with these exact keys:
 1. "x_poster_tag": 2-3 word uppercase badge for news poster (e.g., "ROAD ALERT", "HIGHWAY WATCH", "SAFETY UPDATE").
 2. "x_poster_headline": Short, punchy factual news headline (max 10 words).
 3. "x_poster_subtext": 1 crisp supporting line (max 18 words) about safety/accountability.
-
 4. "linkedin_poster_tag": 2-3 word uppercase badge for thought poster (e.g., "SAFETY THOUGHT", "POLICY LENS", "DEEP INSIGHT").
 5. "linkedin_poster_headline": A bold, thought-provoking statement or question (max 10 words) inspired by the news.
 6. "linkedin_poster_subtext": 1 crisp reflection line (max 18 words) about systemic change, road design, or mindset.
-
 7. "x_post": Powerful LONG-FORM X NEWS post (140-220 words):
    - Strong, respectful opening hook highlighting the incident/road safety news (🇮🇳).
    - Brief factual context ({source_tag_instruction}).
@@ -140,13 +142,11 @@ Return ONLY a valid JSON object (no markdown fences) with these exact keys:
      𝕏 {X_HANDLE}
    - 4-5 hashtags (#RoadSafety #IndiaRoadAccidents #RoadAccidents #HighwaySafety #DriveSafeIndia).
    - NO external URLs inside "x_post".
-
 8. "x_reply": 3-line FIRST REPLY containing links:
    Track live road accident data & report hazards:
    🌐 {DASHBOARD_URL}
    💼 {LINKEDIN_URL}
    📸 {INSTAGRAM_HANDLE}
-
 9. "linkedin_post": High-engagement LinkedIn THOUGHT LEADERSHIP post (180-240 words):
    - DO NOT just retell the news headline. Start with a bold contrarian or reflective opening line inspired by the pattern behind this news.
    - Use 1 brief line to connect the thought to the broader reality on Indian roads (you may briefly reference {news['source_name']} or the type of incident, without turning it into a news report).
@@ -190,6 +190,192 @@ Return ONLY a valid JSON object (no markdown fences) with these exact keys:
 
 
 def load_font(size, bold=False):
+    dejavu_bold = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+    dejavu_reg = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+    lib_bold = "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+    lib_reg = "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"
+
     candidates = [
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        "/usr/share/fonts/truetype/liberation
+        dejavu_bold if bold else dejavu_reg,
+        lib_bold if bold else lib_reg,
+    ]
+    for path in candidates:
+        if os.path.exists(path):
+            return ImageFont.truetype(path, size)
+    return ImageFont.load_default()
+
+
+def create_branded_poster(
+    output_path, badge, headline, subtext, footer_left, is_thought=False
+):
+    W, H = 1200, 675
+    bg_color = (18, 28, 42) if is_thought else (22, 24, 29)
+    accent_color = (56, 189, 248) if is_thought else (255, 193, 7)
+    top_left_strip = (14, 165, 233) if is_thought else (220, 53, 69)
+
+    img = Image.new("RGB", (W, H), bg_color)
+    draw = ImageDraw.Draw(img)
+
+    # Top strip
+    draw.rectangle([0, 0, W // 2, 10], fill=top_left_strip)
+    draw.rectangle([W // 2, 0, W, 10], fill=accent_color)
+
+    # Outer border
+    draw.rectangle([30, 35, W - 30, H - 35], outline=(70, 80, 95), width=2)
+
+    # Circular logo
+    if os.path.exists(LOGO_FILE):
+        logo = Image.open(LOGO_FILE).convert("RGBA").resize((110, 110))
+        mask = Image.new("L", (110, 110), 0)
+        ImageDraw.Draw(mask).ellipse((0, 0, 110, 110), fill=255)
+        img.paste(logo, (65, 65), mask)
+        brand_x = 195
+    else:
+        brand_x = 65
+
+    # Brand header
+    draw.text(
+        (brand_x, 82),
+        "INDIA ROAD ACCIDENTS",
+        font=load_font(28, bold=True),
+        fill=(255, 255, 255),
+    )
+    subtitle = (
+        "LinkedIn • Road Safety Perspective"
+        if is_thought
+        else f"{X_HANDLE}  •  roadaccidents.in"
+    )
+    draw.text((brand_x, 120), subtitle, font=load_font(20), fill=(200, 205, 215))
+
+    # Badge pill
+    badge_font = load_font(22, bold=True)
+    badge_text = badge.upper()[:22]
+    bbox = draw.textbbox((0, 0), badge_text, font=badge_font)
+    bw = bbox[2] - bbox[0] + 40
+    draw.rounded_rectangle([65, 210, 65 + bw, 256], radius=22, fill=accent_color)
+    draw.text((85, 220), badge_text, font=badge_font, fill=(18, 24, 32))
+
+    # Main Headline
+    head_font = load_font(48, bold=True)
+    wrapped_head = textwrap.fill(headline, width=32)
+    draw.multiline_text(
+        (65, 290), wrapped_head, font=head_font, fill=(255, 255, 255), spacing=14
+    )
+
+    # Subtext
+    sub_font = load_font(26)
+    wrapped_sub = textwrap.fill(subtext, width=62)
+    draw.multiline_text(
+        (65, 485), wrapped_sub, font=sub_font, fill=(210, 215, 225), spacing=10
+    )
+
+    # Footer bar
+    draw.line([65, H - 90, W - 65, H - 90], fill=(70, 80, 95), width=2)
+    draw.text((65, H - 72), footer_left, font=load_font(20), fill=(175, 180, 190))
+    footer_right = (
+        "Join the discussion" if is_thought else "Share for safer Indian roads"
+    )
+    draw.text(
+        (W - 350, H - 72),
+        footer_right,
+        font=load_font(20, bold=True),
+        fill=accent_color,
+    )
+
+    img.save(output_path)
+    return output_path
+
+
+def send_telegram_photo(image_path, caption):
+    url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendPhoto"
+    with open(image_path, "rb") as photo:
+        r = requests.post(
+            url,
+            data={"chat_id": TELEGRAM_CHAT_ID, "caption": caption[:1024]},
+            files={"photo": photo},
+            timeout=30,
+        )
+    print(f"Telegram Photo Status: {r.status_code}")
+    r.raise_for_status()
+
+
+def send_telegram_text(text):
+    url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
+    payload = {
+        "chat_id": TELEGRAM_CHAT_ID,
+        "text": text,
+        "disable_web_page_preview": True,
+    }
+    r = requests.post(url, json=payload, timeout=20)
+    print(f"Telegram Text Status: {r.status_code}")
+    r.raise_for_status()
+
+
+def should_send_linkedin():
+    if SEND_LINKEDIN_EVERY_RUN:
+        return True
+    now_utc = datetime.now(timezone.utc)
+    return now_utc.hour in (4, 12) and now_utc.minute < 30
+
+
+# ---------------- MAIN ----------------
+def main():
+    history = load_history()
+    news = fetch_latest_news(history)
+    if not news:
+        print("No new road safety news found right now.")
+        return
+
+    print(f"Selected News: {news['title']} | Source: {news['source_name']}")
+    content = generate_posts(news)
+
+    # 1. X (Twitter) News Poster & Drafts
+    x_poster_path = create_branded_poster(
+        X_POSTER_FILE,
+        content.get("x_poster_tag", "ROAD ALERT"),
+        content.get("x_poster_headline", news["title"][:65]),
+        content.get("x_poster_subtext", "Stay alert. Follow traffic rules. Save lives."),
+        f"Source: {news['source_name']}",
+        is_thought=False,
+    )
+    send_telegram_photo(x_poster_path, f"🐦 X NEWS POSTER:\n{news['title']}")
+    send_telegram_text(f"🐦 X POST (News Draft - Copy-Paste):\n\n{content['x_post']}")
+    send_telegram_text(f"💬 X FIRST REPLY (Paste Under Tweet):\n\n{content['x_reply']}")
+
+    # 2. LinkedIn Thought Poster & Draft
+    if should_send_linkedin():
+        li_poster_path = create_branded_poster(
+            LINKEDIN_POSTER_FILE,
+            content.get("linkedin_poster_tag", "SAFETY THOUGHT"),
+            content.get(
+                "linkedin_poster_headline",
+                "Why are preventable crashes still treated as routine?",
+            ),
+            content.get(
+                "linkedin_poster_subtext",
+                "Safer roads start with better design, enforcement, and accountability.",
+            ),
+            "roadaccidents.in  •  Thought Leadership",
+            is_thought=True,
+        )
+        send_telegram_photo(
+            li_poster_path,
+            f"💼 LINKEDIN THOUGHT POSTER:\n{content.get('linkedin_poster_headline', '')}",
+        )
+        send_telegram_text(
+            f"💼 LINKEDIN POST (Thought Leadership Draft):\n\n{content['linkedin_post']}"
+        )
+
+    history.append(
+        {
+            "date": datetime.now(timezone.utc).isoformat(),
+            "title": news["title"],
+            "link": news["link"],
+        }
+    )
+    save_history(history)
+    print("Done! X News & LinkedIn Thought drafts sent to Telegram.")
+
+
+if __name__ == "__main__":
+    main()
