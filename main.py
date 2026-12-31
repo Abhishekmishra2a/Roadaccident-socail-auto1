@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 # ---------------- CONFIG ----------------
 HISTORY_FILE = "history.json"
-LOGO_FILE = "logo.png"
+LOGO_FILE = "roadaccidents_logo.png"
 POSTER_FILE = "poster.png"
 WEBSITE_URL = "https://roadaccidents.in/"
 DASHBOARD_URL = "https://roadaccidents.in/dashboard"
